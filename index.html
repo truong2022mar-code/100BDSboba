@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Tool Đăng Sản Phẩm</title>
+<style>
+  :root { --bg: #e5e7eb; --card: #ffffff; --text: #1f2937; --border: #d1d5db; }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+  
+  /* Khóa scroll toàn bộ trang, chỉ cho scroll các vùng cụ thể */
+  html, body { height: 100vh; width: 100vw; overflow: hidden; background: var(--bg); display: flex; justify-content: center; }
+  
+  .app-container {
+    width: 100%; max-width: 480px; height: 100vh; background: var(--card);
+    display: flex; flex-direction: column; position: relative;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+  }
+
+  /* --- KHU VỰC NÚT BẤM (CỐ ĐỊNH Ở TRÊN) --- */
+  .header {
+    flex: 0 0 auto; padding: 12px; border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px; background: #fff; z-index: 10;
+  }
+  .summary { font-size: 14px; font-weight: 800; color: #dc2626; text-align: center; }
+  .current-id { font-size: 16px; font-weight: bold; color: var(--text); text-align: center; margin-bottom: 4px; }
+  
+  .btn-row { display: flex; gap: 8px; width: 100%; }
+  button {
+    flex: 1; padding: 12px 8px; font-size: 14px; font-weight: bold; color: #fff;
+    border: none; border-radius: 6px; cursor: pointer; text-align: center;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.1s, filter 0.2s; white-space: nowrap;
+  }
+  button:active { transform: scale(0.97); }
+  
+  .btn-random { background: #8b5cf6; padding: 16px 8px; font-size: 16px; } /* To nhất */
+  .btn-link { background: #0ea5e9; }
+  .btn-caption { background: #f59e0b; }
+  .btn-ghost { background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; }
+  
+  /* --- KHU VỰC HIỂN THỊ (CO GIÃN LẤP ĐẦY PHẦN DƯỚI) --- */
+  .content {
+    flex: 1 1 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px;
+    min-height: 0; /* Quan trọng để flex child không tràn */
+    background: #f9fafb;
+  }
+  
+  .box-title { font-size: 13px; font-weight: bold; color: #4b5563; margin-bottom: 4px; }
+  
+  .link-area { flex: 0 0 auto; }
+  .link-box {
+    padding: 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: #fff; font-size: 13px; color: #374151; word-break: break-all;
+    max-height: 60px; overflow-y: auto;
+  }
+
+  .caption-area { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  textarea {
+    flex: 1 1 auto; width: 100%; padding: 10px; border: 1px solid var(--border);
+    border-radius: 6px; resize: none; font-size: 14px; background: #fff;
+    color: #1f2937;
+  }
+
+  /* --- MODAL (POPUP) CHÍNH GIỮA MÀN HÌNH --- */
+  .modal-overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.6); display: none; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 100;
+    padding: 16px;
+  }
+  .modal-content {
+    background: #fff; width: 100%; max-width: 400px; max-height: 80vh;
+    border-radius: 12px;
+    display: flex; flex-direction: column; padding: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    animation: popIn 0.2s ease-out;
+  }
+  @keyframes popIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .modal-title { font-size: 16px; font-weight: bold; }
+  .btn-close { background: #ef4444; color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 12px; flex: 0 0 auto; }
+  
+  /* Lịch sử */
+  .history-list {
+    flex: 1 1 auto; overflow-y: auto; border: 1px solid #eee; border-radius: 6px;
+    padding: 8px; background: #fafafa; min-height: 200px;
+  }
+  .hist-item { padding: 8px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #374151; }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-time { color: #9ca3af; font-size: 11px; margin-right: 5px; }
+
+  /* Nhập SP */
+  .import-textarea { height: 150px; flex: none; margin-bottom: 10px; }
+
+  .flash-success { filter: brightness(1.2); background: #16a34a !important; color: #fff !important; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="app-container">
+    
+    <div class="header">
+      <div id="summary" class="summary">ĐÃ ĐĂNG 0/0 SP</div>
+      <div id="currentId" class="current-id">Chưa bốc sản phẩm</div>
+      
+      <button id="btnRandom" class="btn-random">🎲 Random Sản phẩm</button>
+      
+      <div class="btn-row">
+        <button id="btnCopyLink" class="btn-link">🔗 Copy Link (Đã đăng)</button>
+        <button id="btnCopyCaption" class="btn-caption">📝 Copy Caption</button>
+      </div>
+
+      <div class="btn-row">
+        <button id="btnShowImport" class="btn-ghost">📥 Nhập SP</button>
+        <button id="btnShowHistory" class="btn-ghost">🕒 Lịch sử</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="link-area">
+        <div class="box-title">Link Google Drive:</div>
+        <div id="displayLink" class="link-box">Nhấn Random để bắt đầu...</div>
+      </div>
+      
+      <div class="caption-area">
+        <div class="box-title">Caption:</div>
+        <textarea id="displayCaption" readonly placeholder="Nội dung caption..."></textarea>
+      </div>
+    </div>
+
+    <div id="modalHistory" class="modal-overlay">
+      <div class="modal-content" style="height: 60vh;">
+        <div class="modal-header">
+          <div class="modal-title">🕒 Lịch sử thao tác</div>
+          <button class="btn-close" onclick="closeModal('modalHistory')">Đóng</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+        <button id="btnClearHistory" class="btn-ghost" style="margin-top:10px; padding:10px; color:#ef4444;">🗑️ Xóa lịch sử & Reset đã đăng</button>
+      </div>
+    </div>
+
+    <div id="modalImport" class="modal-overlay">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div class="modal-title">📥 Nhập SP đã đăng</div>
+          <button class="btn-close" onclick="closeModal('modalImport')">Đóng</button>
+        </div>
+        <div style="font-size:12px; color:#6b7280; margin-bottom:8px;">Nhập số ID hoặc copy list vào đây (VD: #5, SP 10):</div>
+        <textarea id="importTextarea" class="import-textarea" placeholder="1
+#2
+Sản phẩm 3..."></textarea>
+        <button id="btnSaveImport" style="background:#2563eb; padding:12px;">Xác nhận Nhập</button>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  const PRODUCTS = [{"id":1,"link":"https://drive.google.com/file/d/1BCpU_hyZuMTl8KC475b4ryxoKz1cihf7/view?usp=drive_link","caption":"ĐM ham ôm đất nông nghiệp chờ thổ cư thì vỡ nợ nhé 🤬 #bds #batdongsan #muanha #kinhnghiemmuanha #duan #datnongnghiep"},{"id":2,"link":"https://drive.google.com/file/d/1jUZEsHZAirpps44O1_Cia-RHsTLDXg5V/view?usp=drive_link","caption":"Tưởng ngon ăn dự án ma không sổ đỏ à, ngu thì chết 😡 #bds #batdongsan #muanha #kinhnghiemmuanha #duanma #dautu"},{"id":3,"link":"https://drive.google.com/file/d/1r62ZYXDSGmOO5Q6Qxojw3So3IBt84JVu/view?usp=drive_link","caption":"Đu đỉnh fomo theo bọn cò thổi giá thì ra gầm cầu #bds #batdongsan #muanha #kinhnghiemmuanha #duan #sotdat"},{"id":4,"link":"https://drive.google.com/file/d/1IIrB2Pj0tj4-MRr7SBZ1YmemkUYV9nZk/view?usp=drive_link","caption":"Đéo có bữa trưa miễn phí đâu, cẩn thận shophouse lùa gà #bds #batdongsan #muanha #kinhnghiemmuanha #duan #shophouse"},{"id":5,"link":"https://drive.google.com/file/d/1QvV50UX5XZtUptR_bjFDuPrq2KYZt5Rm/view?usp=drive_link","caption":"Mua đất đéo có đường đi thì đi bằng trực thăng à, ngu như lợn 🚁 #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":6,"link":"https://drive.google.com/file/d/1X2sq-yQE_AQX_ZxY9b8amPzzXzASwM_n/view?usp=drive_link","caption":"ĐM ôm đất sổ chung rồi anh em chém nhau nhé 🤬 #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":7,"link":"https://drive.google.com/file/d/1BO-eqZoum7GGwrBGnXgfc3OKPUNwqmu8/view?usp=drive_link","caption":"Ham rẻ mua đất trũng ngập nước thì ngu như lợn 🏊‍♂️ #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":8,"link":"https://drive.google.com/file/d/1-pfXZ20WqEi1Entotn6IuCxALyUHOHMV/view?usp=drive_link","caption":"Mẹ kiếp mua chung cư mini vi bằng thì mất trắng 😡 #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":9,"link":"https://drive.google.com/file/d/1Trkx0tMpbIYEwqiZhUzXhPU0ZgmnmGmZ/view?usp=drive_link","caption":"Đéo hiểu kiểu gì đi ôm đất ao hồ chờ đền bù 🐸 #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":10,"link":"https://drive.google.com/file/d/1jyFFSYiivw-wx4qqxM5GH_yxCRaC0JHL/view?usp=drive_link","caption":"Cắm sổ đỏ vay nóng bắt đáy thì ra gầm cầu mà ở 🤡 #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":11,"link":"https://drive.google.com/file/d/1kvRfVpcaVOywl2iXLJvfxWM7t5AKttlN/view?usp=drive_link","caption":"ĐM tham rẻ ôm đất cỏ mọc ngập đầu thì có ngày ra đê mà ở. #bds #batdongsan #muanha #kinhnghiemmuanha #datnongnghiep"},{"id":12,"link":"https://drive.google.com/file/d/1KHzr6HJkOa331UjuMh-vTsQ-yJirA1KU/view?usp=drive_link","caption":"Bọn lừa đảo dự án ma toàn đánh vào lòng tham của mấy người đéo hiểu biết. #bds #batdongsan #muanha #kinhnghiemmuanha #duanma"},{"id":13,"link":"https://drive.google.com/file/d/1fKSH8ggjj5PYA-K3zgi3BCZBpXUkIjVg/view?usp=drive_link","caption":"Đòn bẩy tài chính đéo dành cho mấy con gà đéo có dòng tiền đâu, vay cho cố rồi gãy lưng. #bds #batdongsan #muanha #kinhnghiemmuanha #nhapho"},{"id":14,"link":"https://drive.google.com/file/d/1VkDpoJ9X0ufll-fi4heIKpIqoNH2ylzJ/view?usp=drive_link","caption":"Cứ thấy đám đông bâu vào là tưởng thơm, đu đỉnh tỉnh lẻ giờ khóc tiếng mán.  #bds #batdongsan #muanha #kinhnghiemmuanha #datnen"},{"id":15,"link":"https://drive.google.com/file/d/1SQbiIv6ZAA8ZHKxbyu2h_umFJYAjDPBA/view?usp=drive_link","caption":"Cầm đèn chạy trước ô tô khu công nghiệp thì có ngày ô tô nó cán cho nát bét. #bds #batdongsan #muanha #kinhnghiemmuanha #khucongnghiep"},{"id":16,"link":"https://drive.google.com/file/d/11urHYBMyO7IGAS4A8MYlLO3F8hW3qoGi/view?usp=drive_link","caption":"Mua nhà trên giấy của mấy thằng chủ đầu tư ất ơ thì khác đéo gì ném tiền ra cửa sổ #bds #batdongsan #muanha #kinhnghiemmuanha #dautu"},{"id":17,"link":"https://drive.google.com/file/d/1-8xG5I5JB5hfPCyhS2399FhRi2MlVX5R/view?usp=drive_link","caption":"Tham rẻ cắm đầu ôm cục đất dính quy hoạch treo thì ngu thì chết chứ khóc lóc đéo gì với ai! #bds #batdongsan #muanha #kinhnghiemmuanha #datnen"},{"id":18,"link":"https://drive.google.com/file/d/1kopuKEd5J1j8rnd8gOFH_sspZDWWskH-/view?usp=drive_link","caption":"Cứ hở ra là đòi bỏ phố về quê làm homestay chữa lành, tiền tỷ ném ra thu về bạc lẻ #bds #batdongsan #muanha #kinhnghiemmuanha #homestay"},{"id":19,"link":"https://drive.google.com/file/d/1W4xXCg6G7xHbgG0f7ukMNs_6Le3M73iL/view?usp=drive_link","caption":"Tiền thịt thì đéo có mà cứ thích lướt cọc tay không bắt giặc #bds #batdongsan #muanha #kinhnghiemmuanha #luotsong"},{"id":20,"link":"https://drive.google.com/file/d/1ZtKRnUFe_6FPwD7Vd4bf2rmfprVQwFlz/view?usp=drive_link","caption":"Ngu như lợn mới mang sổ đỏ cái nhà đang chui ra chui vào đi cắm ngân hàng lấy tiền đầu cơ đất ngoại ô #bds #batdongsan #muanha #kinhnghiemmuanha #vayvon"},{"id":21,"link":"https://drive.google.com/file/d/1RltidhWFB96T0z8MxYs7nH83q1uif9aE/view?usp=drive_link","caption":"Tham rẻ hít phải đất nghĩa trang rồi đêm đéo dám ngủ đâu anh em ạ! #bds #batdongsan #muanha #kinhnghiemmuanha #datnghiatrang #loiphongthuy"},{"id":22,"link":"https://drive.google.com/file/d/1M9yp1G2kyjGZ0i4JmwJCE58GkCMol_2o/view?usp=drive_link","caption":"Nghe cò hót đất thương mại xây được nhà thì có ngày cầm bị ra đê, chúng mày tỉnh táo lại đi! #bds #batdongsan #muanha #kinhnghiemmuanha #datthuongmaidichvu #phaplybds"},{"id":23,"link":"https://drive.google.com/file/d/1s857Pob0rr7uHcmLz9DBMIeSVpbhTdZy/view?usp=drive_link","caption":"Tiền tỷ mà trao tay không qua công chứng soi sổ thì khác đéo gì mang vứt xuống sông hả trời? #bds #batdongsan #muanha #kinhnghiemmuanha #sodogia #luadaobds"},{"id":24,"link":"https://drive.google.com/file/d/1931E51xpkAtuR557S2x2DJIbh6jEmVng/view?usp=drive_link","caption":"Chui rúc vào cái ngõ nhỏ hơn lỗ mũi thì lúc cháy nổ gọi cứu hỏa bằng niềm tin à anh em? #bds #batdongsan #muanha #kinhnghiemmuanha #nhangosau #batdongsannghem"},{"id":25,"link":"https://drive.google.com/file/d/1cPCclLDv1XfzzX8fC69IKmUkAhJgMeSy/view?usp=drive_link","caption":"Tiền mồ hôi nước mắt mà mang cúng cho mấy thằng chuyên gia mõm trên mạng thì tao lạy chúng mày rồi! #bds #batdongsan #muanha #kinhnghiemmuanha #luaga #doinhombds"},{"id":26,"link":"https://drive.google.com/file/d/1sh8kRBVcy6WM1RdJ8fySZKjdhLSBKWPx/view?usp=drive_link","caption":"Ném tiền lên núi mua đất rừng làm du lịch để rồi ăn biên bản kiểm lâm, có đáng không? #bds #batdongsan #muanha #kinhnghiemmuanha #datrungsanxuat #phaplydatdai"},{"id":27,"link":"https://drive.google.com/file/d/1cKxRqI7cy5_p0CcR4XuvjUubzJ2LWP2i/view?usp=drive_link","caption":"Cứ đâm đầu vào cái nhà anh em đang đâm chém nhau giành giật, mày nghĩ mày khôn hơn ai? #bds #batdongsan #muanha #kinhnghiemmuanha #nhatranhchap #thuake"},{"id":28,"link":"https://drive.google.com/file/d/1hBfBaSjhVlA0TdllyeXYdxn9KyuZCvAj/view?usp=drive_link","caption":"Sĩ diện hão vay nợ mua biệt thự phông bạt, lúc ngân hàng đuổi cổ ra đường thì nhục để đâu cho hết? #bds #batdongsan #muanha #kinhnghiemmuanha #vaynganhang #ngopbank"},{"id":29,"link":"https://drive.google.com/file/d/1p9avxkP5TCk_gaTbTRUhCHSj_RwEWvYx/view?usp=drive_link","caption":"Thấy tường sơn trắng toát đã sướng rơn mà đéo biết móng mục nát hết rồi, tiền mất tật mang! #bds #batdongsan #muanha #kinhnghiemmuanha #nhanatmomgma #kiemtranhacua"},{"id":30,"link":"https://drive.google.com/file/d/1g3qzg1MkZ2afGoXMY_QNHyV0RRF_YCP4/view?usp=drive_link","caption":"Nhìn cái bản đồ photoshop của cò đất mà đem tiền tỷ đi cúng thì tao lạy mày sát đất! #bds #batdongsan #muanha #kinhnghiemmuanha #bandogia #quyhoach"},{"id":31,"link":"https://drive.google.com/file/d/1JN1Xa4UaCvOlQCmoEoRKw6MZtLHQHQZ0/view?usp=drive_link","caption":"Bỏ tiền tỷ ra mua cái tờ giấy vi bằng chùi mép đéo sạch thì chúng mày nghĩ mình khôn hơn ai? #bds #batdongsan #muanha #kinhnghiemmuanha #muanhavibang #phaply"},{"id":32,"link":"https://drive.google.com/file/d/1rN0rK7HQE8Ej6SfIJchG5eOcOG9hhvTW/view?usp=drive_link","caption":"Đất ngã ba đường đâm thẳng mặt rẻ mấy cũng đéo được ham, chúng mày thích tiền hay thích sống? #bds #batdongsan #muanha #kinhnghiemmuanha #phongthuy #duongdam"},{"id":33,"link":"https://drive.google.com/file/d/1ilPcW_D2P4JN_yWnUh1Jz6Oc5Hxlk1ES/view?usp=drive_link","caption":"Đưa tiền mặt cho chủ nhà đi giải chấp ngân hàng thì khác đéo gì đưa dao cho giặc hả trời? #bds #batdongsan #muanha #kinhnghiemmuanha #nhathechap #nganhang"},{"id":34,"link":"https://drive.google.com/file/d/1nIj5zkXV1pmuBI6UqWG4HrbhYHDMlhjM/view?usp=drive_link","caption":"Mua đất đẹp lung linh mà kế bên là bãi rác thành phố thì ngày ngày hít mùi thối cho bổ phổi à? #bds #batdongsan #muanha #kinhnghiemmuanha #datcanhbairac #khaosatbds"},{"id":35,"link":"https://drive.google.com/file/d/1h7LnHPrCOIi_VJgwU7WWvtTbXMBsOjHk/view?usp=drive_link","caption":"Mơ mộng ôm nhà nát chờ đền bù chung cư cao cấp, tiền đéo đẻ ra mà dính quy hoạch treo cả đời con ạ! #bds #batdongsan #muanha #kinhnghiemmuanha #tapthecu #quyhoachtreo"},{"id":36,"link":"https://drive.google.com/file/d/17qiPK4PVGucB7LWfd28lnSvJsvvviInK/view?usp=drive_link","caption":"Ăn cái bẫy ân hạn nợ gốc rồi giờ nai lưng ra gánh lãi thả nổi mười mấy phần trăm có thấu trời không? #bds #batdongsan #muanha #kinhnghiemmuanha #muachungcu #laisuatthanloi"},{"id":37,"link":"https://drive.google.com/file/d/1rY9HurD_GZ82UX1l6LYlU0AlA2nbMp8C/view?usp=drive_link","caption":"Tham rẻ múc đất dưới đường điện cao thế rồi nhà nước nó xuống dỡ nhà thì khóc với ai hả? #bds #batdongsan #muanha #kinhnghiemmuanha #hanhlangantoandien #quyhoachbds"},{"id":38,"link":"https://drive.google.com/file/d/1RkEobVcgDssKqyCwvOitA0p4sN5H2DuX/view?usp=drive_link","caption":"Mua đất ngõ chung mà đéo soi kỹ sổ để nó rào mẹ lối đi lại thì leo tường vào nhà à? #bds #batdongsan #muanha #kinhnghiemmuanha #loidichung #datket"},{"id":39,"link":"https://drive.google.com/file/d/1rvwoUkVYujzgdYmFhoNAY5xClI40IxvG/view?usp=drive_link","caption":"Ném tiền tỷ vào cái dự án trên giấy chưa đền bù giải tỏa xong thì đúng là cúng tiền cho chủ đầu tư! #bds #batdongsan #muanha #kinhnghiemmuanha #duanma #dautubds"},{"id":40,"link":"https://drive.google.com/file/d/1hrn7kZJTgFeK10aPyeW3RCEHFdmZt5-q/view?usp=drive_link","caption":"Mua nhà liền kề chung móng chung tường, hàng xóm nó rỉ nước thì mình chịu trận nhục đéo tả được! #bds #batdongsan #muanha #kinhnghiemmuanha #nhachungtuong #xaynhaban"},{"id":41,"link":"https://drive.google.com/file/d/1B1WXHudTmjoqIiGbgrsMeB3ETgHLYwpq/view?usp=drive_link","caption":"Tham rẻ hốt cái nhà thóp hậu rồi khóc tiếng máng ai mà thương cho. #bds #batdongsan #muanha #kinhnghiemmuanha #nhathophau #phongthuy"},{"id":42,"link":"https://drive.google.com/file/d/1EQJjxkL2voqFukhaS4i8Tw1PbNDAgf-s/view?usp=drive_link","caption":"Chui rúc lên tận cái nóc nhà ở cho mát mẻ rồi mùa mưa bão nước chảy tong tong nhé. #bds #batdongsan #muanha #kinhnghiemmuanha #chungcu #tangapmai"},{"id":43,"link":"https://drive.google.com/file/d/1bAix4Houu49I3CYslO_C18GayBTjvTnk/view?usp=drive_link","caption":"Tin anh em xã hội ném tiền tỷ cho nó đứng tên hộ thì giờ bán nhà ra đê mà ở. #bds #batdongsan #muanha #kinhnghiemmuanha #gopvon #phaply"},{"id":44,"link":"https://drive.google.com/file/d/1veDjru1yAA1GOyCHYq_U-lP-trInZMI_/view?usp=drive_link","caption":"Cầm tờ giấy lộn suất tái định cư tưởng mình vớ được vàng hóa ra ôm cục nợ. #bds #batdongsan #muanha #kinhnghiemmuanha #dattaidinhcu #quyhoach"},{"id":45,"link":"https://drive.google.com/file/d/15EvP07FMNzugTx4VIlDeNG6OyNiBJ0rw/view?usp=drive_link","caption":"Đâm đầu vào cái nhà vướng chỉ giới đường đỏ rồi ngồi đợi nhà nước ủi phẳng lì. #bds #batdongsan #muanha #kinhnghiemmuanha #chigioiduongdo #quyhoach"},{"id":46,"link":"https://drive.google.com/file/d/17ACYS8X58tfV4a9H6MApF7R0593KDP8T/view?usp=drive_link","caption":"Ôm biệt thự bỏ hoang cỏ mọc um tùm rồi mỗi tháng gồng lãi cho toét cả mắt ra. #bds #batdongsan #muanha #kinhnghiemmuanha #bietthubolhoang #nganhang"},{"id":47,"link":"https://drive.google.com/file/d/1dmeD0mJGK1WXGczJCqRML6XQ1KVxOTvJ/view?usp=drive_link","caption":"Khôn lỏi mua đất nông trường cấp sai thẩm quyền thì máy xúc nó ủi cái một sạch bách. #bds #batdongsan #muanha #kinhnghiemmuanha #datnongtruong #saithamquyen"},{"id":48,"link":"https://drive.google.com/file/d/1rkrhVBnWv3QqM1wsw6ujfVhE9lm_5cYE/view?usp=drive_link","caption":"Mua officetel đòi ăn dầm ở dề như nhà mình để công an nó gõ cửa lúc nửa đêm. #bds #batdongsan #muanha #kinhnghiemmuanha #officetel #canhodichvu"},{"id":49,"link":"https://drive.google.com/file/d/1hVqsjPmDBYUulUXVM0PYZqs22Hq5DQmy/view?usp=drive_link","caption":"Bị mờ mắt vì cái dãy trọ nát tặng kèm mà ôm cục nợ xà bần đắp chiếu hàng ngày. #bds #batdongsan #muanha #kinhnghiemmuanha #dattro #kinhdoanh"},{"id":50,"link":"https://drive.google.com/file/d/1dEb79guky4kQ5reaEtGC5goNYnjOdb63/view?usp=drive_link","caption":"Nghe cò thổi lỗ tai gom đất rừng chờ phân lô thì cầm sẵn cái dây thừng đi là vừa. #bds #batdongsan #muanha #kinhnghiemmuanha #datrung #phanlo"},{"id":51,"link":"https://drive.google.com/file/d/1rzHl8RlaVlYNxF_p8VJMyIQNCCHlzsYF/view?usp=drive_link","caption":"Ham nhà mặt tiền cạnh cây xăng để hít mùi hóa chất rồi sảy cả thai mới sáng mắt ra hả. #bds #batdongsan #muanha #kinhnghiemmuanha #cayxang #suckhoe"},{"id":52,"link":"https://drive.google.com/file/d/1ddXsC2G66OIGUOjTxhoQNXewns3EjE3n/view?usp=drive_link","caption":"Mơ mộng cái view đồi sạt lở rồi mưa bão nó cuốn trôi mẹ nó cả nhà lẫn móng xuống vực sâu. #bds #batdongsan #muanha #kinhnghiemmuanha #datdoi #satlo"},{"id":53,"link":"https://drive.google.com/file/d/12b6u5E3rCVN7Cf1wwa0FOsA-hroXoDVP/view?usp=drive_link","caption":"Thấy rẻ là mờ mắt hốt ngay cái nhà có người chết rồi về khóc thét cả đêm nha con. #bds #batdongsan #muanha #kinhnghiemmuanha #nhacodop #phongthuy"},{"id":54,"link":"https://drive.google.com/file/d/15DRffBS07kspKv4YikedOXyLVUVTOfds/view?usp=drive_link","caption":"Cầm tiền tỷ mua chung cư mà để cái xe dưới trời mưa trời nắng thì khác quái gì đi ở trọ. #bds #batdongsan #muanha #kinhnghiemmuanha #chungcu #baixe"},{"id":55,"link":"https://drive.google.com/file/d/1R-juMx94GZm9UD5-Qw_AWi3AiwO9R9OB/view?usp=drive_link","caption":"Gan to tày trời gom giấy tay đất phần trăm của xã rồi nhà nước thu hồi mất trắng tiền tỷ. #bds #batdongsan #muanha #kinhnghiemmuanha #datnongnghiep #phaply"},{"id":56,"link":"https://drive.google.com/file/d/1AVBG87u_GB-pfMjTytHZw9nPw9TVSIFs/view?usp=drive_link","caption":"Mua đất đéo trừ lộ giới để nhà nước nó xách máy xúc đến ủi bay cái quán cà phê luôn. #bds #batdongsan #muanha #kinhnghiemmuanha #logioigiaothong #quyhoach"},{"id":57,"link":"https://drive.google.com/file/d/13FeFEkRF2TAyo4f7Mi6IUkXR0pMPwuCX/view?usp=drive_link","caption":"Giao tiền tỷ mua nhà trả góp bằng cái tờ giấy lộn để chủ đầu tư nó cuỗm tiền chạy mất dép. #bds #batdongsan #muanha #kinhnghiemmuanha #thuemua #luadao"},{"id":58,"link":"https://drive.google.com/file/d/1L7KAJMkJVc0VfwYxyb4IT3DXxxJNJeQj/view?usp=drive_link","caption":"Ôm đất nền khỉ ho cò gáy điện nước đéo có thì chờ đến mùa quýt năm sau mới có người ở nhé. #bds #batdongsan #muanha #kinhnghiemmuanha #datnen #hatang"},{"id":59,"link":"https://drive.google.com/file/d/1JbtXeDJ_aBmJ3ScyPmz5Wmd6uHQiAaE_/view?usp=drive_link","caption":"Tham lô góc hai mặt tiền rước ngay quả bốt điện to tướng án ngữ cửa thì kinh doanh cái gì. #bds #batdongsan #muanha #kinhnghiemmuanha #logoc #botdien"},{"id":60,"link":"https://drive.google.com/file/d/1cP_Q---E9ssoAn5AatgdmzknL9wnAA4J/view?usp=drive_link","caption":"Chui rúc vào cái hẻm sâu như tổ kiến đến lúc cháy nhà xe cứu hỏa không vào được thì đứt. #bds #batdongsan #muanha #kinhnghiemmuanha #nhahem #phongchay"},{"id":61,"link":"https://drive.google.com/file/d/1qo-eEfo0tMxWjmWwtK8DUYLMsWENpwEu/view?usp=drive_link","caption":"Tham mua rẻ cái nhà hụt cốt nền thì cứ chuẩn bị sẵn xô chậu mà tát nước cống vào nhà. #bds #batdongsan #muanha #kinhnghiemmuanha #nhangap #cotnen"},{"id":62,"link":"https://drive.google.com/file/d/16WXJ2KMGodqfL58hyOWghFhNd-SsSFDE/view?usp=drive_link","caption":"Đi gom đất ruộng trồng lúa nước đòi lên thổ cư thì để nhà nước vác máy xúc xuống dạy cho bài học. #bds #batdongsan #muanha #kinhnghiemmuanha #datlua #quyhoach"},{"id":63,"link":"https://drive.google.com/file/d/1D3xcubOqtKNSkXflR38ZxS_eysHilBpZ/view?usp=drive_link","caption":"Tin lời đường mật cam kết lợi nhuận rồi ôm cục nợ ngân hàng không lối thoát. #bds #batdongsan #muanha #kinhnghiemmuanha #canhodulich #luadao"},{"id":64,"link":"https://drive.google.com/file/d/1K1ZH6lait2EMW7UsV-Ot0NriyICFuNwW/view?usp=drive_link","caption":"Lười không thèm đo tọa độ cắm mốc thì lúc xây dựng chồng ranh bị hàng xóm nó kiện cho lòi tĩ. #bds #batdongsan #muanha #kinhnghiemmuanha #dodac #tranhchap"},{"id":65,"link":"https://drive.google.com/file/d/1Jcf0vvyPoCBlzLOcP6Bg4QZ2TYOfC6ec/view?usp=drive_link","caption":"Mua nhà đón đầu bờ kênh thối hoắc rồi cả họ nhà mày đi bệnh viện vì sốt xuất huyết nha con. #bds #batdongsan #muanha #kinhnghiemmuanha #moitruong #quyhoach"},{"id":66,"link":"https://drive.google.com/file/d/17yhZ-YBl0UhBqN2ZLChK4FXJ0U4aTley/view?usp=drive_link","caption":"Chuyển tiền tỷ cọc đất bằng cái giấy ủy quyền tay thì chỉ có cúng tiền cho phường lừa đảo. #bds #batdongsan #muanha #kinhnghiemmuanha #uyquyen #sogia"},{"id":67,"link":"https://drive.google.com/file/d/11WrmwzxXW1giHJTRrhYk6rEj-H9hbRnf/view?usp=drive_link","caption":"Thấy nhà lấp lánh đút đầu vào vớ ngay cái sàn ván ép nó sập cho thì gãy hết cả xương cốt. #bds #batdongsan #muanha #kinhnghiemmuanha #xaydung #gaclung"},{"id":68,"link":"https://drive.google.com/file/d/1o_Vp4q1Yj87bBvB5ZSKSAq3kp2N8f8h7/view?usp=drive_link","caption":"Giao dịch giấy tay để một cái sổ nó xẻ thịt bán cho mười thằng tha hồ mà chém nhau giành đất. #bds #batdongsan #muanha #kinhnghiemmuanha #luadao #giaytay"},{"id":69,"link":"https://drive.google.com/file/d/1xbT7mCgO15_88Llg1dw77xyArdddvkg3/view?usp=drive_link","caption":"Ôm sổ đỏ sát đình chùa vướng ngay vùng bảo tồn di tích thì cứ để đấy mà thờ chứ làm ăn gì. #bds #batdongsan #muanha #kinhnghiemmuanha #ditichlichsu #phaply"},{"id":70,"link":"https://drive.google.com/file/d/1Exo_5rBL2kCGOHRjcYKWsswskjcY-rSX/view?usp=drive_link","caption":"Đánh cược mạng sống chui vào chung cư chưa nghiệm thu an toàn rồi cháy nhà không ai cứu đâu con ạ. #bds #batdongsan #muanha #kinhnghiemmuanha #chungcu #phongchaychuachay"},{"id":71,"link":"https://drive.google.com/file/d/1UnZrZgd8rE8Weyu6yItMS0KG0N_C93l1/view?usp=drive_link","caption":"Đất gần cao tốc mà đéo có chỗ xuống thì khác mẹ gì chó ngắm sao trên trời, ảo tưởng nhân đôi tài khoản đến bao giờ? #bds #batdongsan #muanha #kinhnghiemmuanha #dautudat #caotoc"},{"id":72,"link":"https://drive.google.com/file/d/1l4PP0AQpe7YbE1E1QKiWKDv879ygnmka/view?usp=drive_link","caption":"Mua nhà giao thô tưởng rẻ mà bị chủ đầu tư lùa gà ép dùng thầu thi công giá cắt cổ, chúng mày thấy nhục chưa? #bds #batdongsan #muanha #kinhnghiemmuanha #nhagiaotho #luaga"},{"id":73,"link":"https://drive.google.com/file/d/1MZnrkpbJAXcHTjNXk1rA0HQm_INwu4NA/view?usp=drive_link","caption":"Đổ tiền tỷ vào mấy cái ki ốt đồng không mông quạnh rồi chờ chuột vào đẻ, chúng mày có thấy xót xa tiền của không? #bds #batdongsan #muanha #kinhnghiemmuanha #kiotcho #dautu"},{"id":74,"link":"https://drive.google.com/file/d/1AHeSntI97xCHhQ8z8Vt7KKNnz1pyb9As/view?usp=drive_link","caption":"Ham hố ân hạn nợ gốc rồi vay kịch kim, đến lúc ngân hàng nó giã cho cái lãi thả nổi thì vỡ nợ sớm thôi các con ạ. #bds #batdongsan #muanha #kinhnghiemmuanha #tragop #laisuat"},{"id":75,"link":"https://drive.google.com/file/d/1Khayw-Sj8BR3MfGeF7VAWfhgBYS_K-EO/view?usp=drive_link","caption":"Nghe mồm mấy thằng xã hội phím hàng gom đất rừng chờ quy hoạch, giờ đắp chiếu nằm khóc than thì kêu ai cứu? #bds #batdongsan #muanha #kinhnghiemmuanha #datrung #quyhoach"},{"id":76,"link":"https://drive.google.com/file/d/151QGwrbFDAyuqSmfAz6qz7Ruj5wODKup/view?usp=drive_link","caption":"Mua nhà tái định cư lúc chưa có sổ mà giao cả đống tiền, bị lật kèo mất trắng thì do mình ngu chứ trách móc gì ai? #bds #batdongsan #muanha #kinhnghiemmuanha #nhataidinhcu #phaply"},{"id":77,"link":"https://drive.google.com/file/d/199yS4hiLAf-o3qMsGph2ZXrhS1M8jRQs/view?usp=drive_link","caption":"Tưởng chủ đầu tư nó làm từ thiện mua đất tặng vàng chắc, nó cộng mẹ vào giá bán rồi bọn mày vẫn hí hửng đâm đầu vào. #bds #batdongsan #muanha #kinhnghiemmuanha #datvungven #cattlo"},{"id":78,"link":"https://drive.google.com/file/d/1JKk1IOxlvkW3G6vxkTqxUp2RkqH8mnFh/view?usp=drive_link","caption":"Cắm sổ đỏ xây nhà trọ công nhân mà đéo biết quản lý thì chỉ có vỡ mồm với bọn khách bá dơ, tỉnh mộng lại đi. #bds #batdongsan #muanha #kinhnghiemmuanha #xaynhatro #dongtien"},{"id":79,"link":"https://drive.google.com/file/d/115Jz8BNqFR6YIplBygSAxLDr_qxWW0nT/view?usp=drive_link","caption":"Đất nông nghiệp cấm phân lô mà cứ đút đầu vào hy vọng quan hệ bôi trơn, kẹp chym không lối thoát có chết không cơ chứ? #bds #batdongsan #muanha #kinhnghiemmuanha #datvuon #phanlo"},{"id":80,"link":"https://drive.google.com/file/d/1dUYQDRfm_ly8TORMYGQAI1iWs8Kce3Uz/view?usp=drive_link","caption":"Mua liền kề siêu to khổng lồ mà xung quanh đéo có cái chợ hay trường học, tiện ích không có thì khác gì ở hoang đảo không? #bds #batdongsan #muanha #kinhnghiemmuanha #nhalienke #tienich"},{"id":81,"link":"https://drive.google.com/file/d/1a7kKMrhtMuAvI_3BlnnVCd9lnnuiY-nU/view?usp=drive_link","caption":"Lại thêm một thằng ảo tưởng sức mạnh, ném tiền vào quy hoạch bánh vẽ rồi sấp mặt tàn tạ, chúng mày xem mà tỉnh ra nhé! #bds #batdongsan #muanha #kinhnghiemmuanha #quyhoach #caunginty"},{"id":82,"link":"https://drive.google.com/file/d/1dXM_mmoqOBHKFRha0BPum5yvP_obbFqU/view?usp=drive_link","caption":"Cái bẫy suất ngoại giao ảo nó giăng ra để lùa những con gà khát tiền lướt sóng, khôn ngoan không lại với giời đâu các con ạ. #bds #batdongsan #muanha #kinhnghiemmuanha #suatngoaigiao #luaga"},{"id":83,"link":"https://drive.google.com/file/d/11u_1hVanCxcz8N_OY66mYG9jm56n3Bkx/view?usp=drive_link","caption":"Bỏ tiền tỷ mua nhà mà đéo được ở vì dính quả hợp đồng thuê bẩn thỉu, ức chế thế này thì nhảy cầu cho xong đời. #bds #batdongsan #muanha #kinhnghiemmuanha #chothuenha #hopdong"},{"id":84,"link":"https://drive.google.com/file/d/1UTf5I9BUc-KtwqRFoQuL13jKFKpj8vjP/view?usp=drive_link","caption":"Bán nhà phố đi gom đất đảo chờ đặc khu để rồi nợ nần giang hồ lùng sục, bài học xương máu cho bọn đánh bạc với tin đồn. #bds #batdongsan #muanha #kinhnghiemmuanha #datdao #dackhu"},{"id":85,"link":"https://drive.google.com/file/d/1hZMDECCTxQXaUUEVWtjPSxb9rQjOXwTK/view?usp=drive_link","caption":"Dốc cạn vốn liếng xây quán trên mảnh đất thuê năm một, bị chủ lật kèo húp trọn cơ ngơi mà đéo khóc được thành tiếng. #bds #batdongsan #muanha #kinhnghiemmuanha #thuedat #kinhdoanh"},{"id":86,"link":"https://drive.google.com/file/d/15I1kwKV5PD3GURI3T7VKmMaQcfDFssdO/view?usp=drive_link","caption":"Thích ở cạnh chùa cho thanh tịnh rồi khóc thét vì ồn ào khói bụi, chúng mày thấy cái giá của sự ngu dốt chưa? #bds #batdongsan #muanha #kinhnghiemmuanha #nhasatchua #phongthuy"},{"id":87,"link":"https://drive.google.com/file/d/1rATuDFMwa3HezPzS4aTOv1JJSfjr8GOO/view?usp=drive_link","caption":"Mua đất nuôi trồng thủy sản đòi san lấp phân lô, bị phạt cho nhấc người thì kêu ai cứu bây giờ các con gà? #bds #batdongsan #muanha #kinhnghiemmuanha #datnuoitrongthuysan #phaply"},{"id":88,"link":"https://drive.google.com/file/d/1AjuoM1Brgsubvi4_XBsgJHSTYMg2BbP4/view?usp=drive_link","caption":"Ham nhà xây sẵn giá rẻ không xem móng, tường nứt toác móng sụt lún thì ôm nhau mà chết chứ than thở đéo gì? #bds #batdongsan #muanha #kinhnghiemmuanha #nhaxaysan #sutlun"},{"id":89,"link":"https://drive.google.com/file/d/1HEtsbbWJT8pSv9Ft7BY2AT3xF76lOFSO/view?usp=drive_link","caption":"Tưởng mua biệt thự nghỉ dưỡng là húp tiền thiên hạ, bị phí quản lý nó vặt lông hàng tháng thì cay đắng quá đi. #bds #batdongsan #muanha #kinhnghiemmuanha #bietthunghiduong #phiquanly"},{"id":90,"link":"https://drive.google.com/file/d/1RNjw-063t2o-QOaeUW0y0NIAbmGBZ91K/view?usp=drive_link","caption":"Mùa khô đi mua đất đéo xem quy hoạch thoát nước, mùa mưa thành cái ao làng thì bán cho chó nó mua à bọn mày? #bds #batdongsan #muanha #kinhnghiemmuanha #datngaplut #ngapnuoc"},{"id":91,"link":"https://drive.google.com/file/d/1UarBxue2ZfBh5HeXEUqCavlMLEtoj2Ui/view?usp=drive_link","caption":"Tiếc vài đồng đi mua đất không sổ đến lúc ra đê mới sáng mắt ra phải không chúng mày? #bds #batdongsan #muanha #kinhnghiemmuanha #datgiayviettay"},{"id":92,"link":"https://drive.google.com/file/d/11MZ4z2te-qDD0d2X4oimulPL9YLUG-nP/view?usp=drive_link","caption":"Mặt tiền mà xe không đậu được thì thà chui vào hẻm bán trà đá còn sướng hơn, bớt ảo tưởng đi! #bds #batdongsan #muanha #kinhnghiemmuanha #nhamatpho"},{"id":93,"link":"https://drive.google.com/file/d/1JjrdP1RKYg8dvatV6KBLdQElYVOG5ydB/view?usp=drive_link","caption":"Cầm tiền tỷ mua đất mà không check sổ gốc thì đem tiền từ thiện cho cò thôi! #bds #batdongsan #muanha #kinhnghiemmuanha #luadaobds #camso"},{"id":94,"link":"https://drive.google.com/file/d/1kQ1qqtOHMnQvG5Mmz052hwHZgPThJWDe/view?usp=drive_link","caption":"Cứ thích luồn lách mua chui nhà ở xã hội đi, nhà nước thu hồi lại khóc thét lên! #bds #batdongsan #muanha #kinhnghiemmuanha #nhaoxahoi #muabanchui"},{"id":95,"link":"https://drive.google.com/file/d/1Li4wp8w1G9tzi3FeSjc7pJst4E8ytZJH/view?usp=drive_link","caption":"Đâm đầu mua đất cạnh trạm trộn bê tông rồi tha hồ hít bụi trừ cơm nhé mấy kẻ khôn lỏi! #bds #batdongsan #muanha #kinhnghiemmuanha #datcongnghiep"},{"id":96,"link":"https://drive.google.com/file/d/1o8x4Y9Jp8bozIHr20vD2GXswb5cnhy_z/view?usp=drive_link","caption":"Hẻm ô tô mà lùi xe xước mông thì dẹp mẹ đi, mua nhà để hưởng thụ chứ rước nợ vào thân à? #bds #batdongsan #muanha #kinhnghiemmuanha #nhahem #hemxehoi"},{"id":97,"link":"https://drive.google.com/file/d/1_hCiRqGk9VoDsbuRUu3l_nX9W6y-96BJ/view?usp=drive_link","caption":"Có tiền mà không não, chuyển cọc cho thằng ất ơ không phải chủ nhà thì ngu hết phần thiên hạ! #bds #batdongsan #muanha #kinhnghiemmuanha #luatiencoc"},{"id":98,"link":"https://drive.google.com/file/d/1JI52-h2krHKTMcRiwIoa-3lzyWR5VJEu/view?usp=drive_link","caption":"Móng gạch mục mà cứ đòi xây lên tầng, sập nhà lại đổ tại số đen chứ không do mình dốt! #bds #batdongsan #muanha #kinhnghiemmuanha #nhacunat #caitaonha"},{"id":99,"link":"https://drive.google.com/file/d/1f31gObI2qIXE4UjNICYWh_gvvy15L3vS/view?usp=drive_link","caption":"Mua đất chưa nộp thuế tưởng vớ bở, giờ thuế lên cao bằng tiền đất thì đứng há mồm nhé! #bds #batdongsan #muanha #kinhnghiemmuanha #datgiandan #thuedat"},{"id":100,"link":"https://drive.google.com/file/d/1SJSWUiO_aDmxdl5BnPLRpgSNUipI5bES/view?usp=drive_link","caption":"Chạy theo sóng quy hoạch ảo, giờ cỏ mọc lút đầu bán không ai mua mới trắng mắt ra chưa? #bds #batdongsan #muanha #kinhnghiemmuanha #sotdat #quyhoachao"}];
+  let postedMap = JSON.parse(localStorage.getItem('simple_posted_map') || '{}');
+  let historyLog = JSON.parse(localStorage.getItem('simple_history_log') || '[]');
+  let currentIndex = null;
+
+  // UI Elements
+  const summaryEl = document.getElementById('summary');
+  const currentIdEl = document.getElementById('currentId');
+  const displayLink = document.getElementById('displayLink');
+  const displayCaption = document.getElementById('displayCaption');
+  const historyListEl = document.getElementById('historyList');
+
+  // Helper Utils
+  function toDownloadDrive(url) {
+    if (!url) return '';
+    try {
+      const m1 = url.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+      if (m1) return 'https://drive.google.com/uc?export=download&id=' + m1[1];
+      const m2 = url.match(/([?&]id=)([a-zA-Z0-9_-]{10,})/);
+      if (m2) return 'https://drive.google.com/uc?export=download&id=' + m2[2];
+      const m3 = url.match(/id=([a-zA-Z0-9_-]{10,})/);
+      if (m3) return 'https://drive.google.com/uc?export=download&id=' + m3[1];
+      return url;
+    } catch(e) { return url; }
+  }
+
+  async function copyToClipboard(text) {
+    if (!text) return false;
+    try { await navigator.clipboard.writeText(text); return true; } 
+    catch (e) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+        document.body.removeChild(ta); return true;
+      } catch (e2) { return false; }
+    }
+  }
+
+  function flashButton(btn, text, duration = 800) {
+    const originalText = btn.textContent;
+    btn.classList.add('flash-success');
+    btn.textContent = text;
+    setTimeout(() => {
+      btn.classList.remove('flash-success');
+      btn.textContent = originalText;
+    }, duration);
+  }
+
+  // Logic Functions
+  function saveState() {
+    localStorage.setItem('simple_posted_map', JSON.stringify(postedMap));
+    localStorage.setItem('simple_history_log', JSON.stringify(historyLog));
+    updateSummary();
+  }
+
+  function addHistory(msg) {
+    const time = new Date().toLocaleTimeString('vi-VN', {hour12: false});
+    historyLog.unshift({ time, msg });
+    if (historyLog.length > 100) historyLog.pop(); // Giữ 100 dòng mới nhất
+    saveState();
+  }
+
+  function updateSummary() {
+    const total = PRODUCTS.length;
+    const posted = Object.keys(postedMap).filter(k => postedMap[k]).length;
+    summaryEl.textContent = 'ĐÃ ĐĂNG ' + posted + '/' + total + ' SP';
+  }
+
+  function renderHistory() {
+    if (historyLog.length === 0) {
+      historyListEl.innerHTML = '<div style="color:#9ca3af; text-align:center; margin-top:20px;">Chưa có lịch sử nào</div>';
+      return;
+    }
+    historyListEl.innerHTML = historyLog.map(h => 
+      `<div class="hist-item"><span class="hist-time">[${h.time}]</span> ${h.msg}</div>`
+    ).join('');
+  }
+
+  function showProduct(id) {
+    const p = PRODUCTS.find(x => x.id === id);
+    if (!p) return;
+    currentIndex = id;
+    currentIdEl.textContent = 'Sản phẩm #' + id;
+    displayLink.textContent = p.link || 'Không có link';
+    displayCaption.value = p.caption || '';
+  }
+
+  // --- EVENTS ---
+
+  // Random SP
+  document.getElementById('btnRandom').addEventListener('click', (e) => {
+    const unpostedIds = PRODUCTS.filter(p => !postedMap[p.id]).map(p => p.id);
+    if (unpostedIds.length === 0) {
+      alert('✅ Đã đăng hết toàn bộ sản phẩm!');
+      return;
+    }
+    const randomId = unpostedIds[Math.floor(Math.random() * unpostedIds.length)];
+    showProduct(randomId);
+    flashButton(e.target, '🎲 Lên bài!');
+  });
+
+  // Copy Link (Mark Posted)
+  document.getElementById('btnCopyLink').addEventListener('click', async (e) => {
+    if (!currentIndex) { alert('Bốc SP trước đã!'); return; }
+    const p = PRODUCTS.find(x => x.id === currentIndex);
+    const dlLink = toDownloadDrive(p?.link);
+    if (!dlLink) { alert('Không có link!'); return; }
+
+    const ok = await copyToClipboard(dlLink);
+    if (ok) {
+      flashButton(e.target, '✔️ Đã copy & Đánh dấu');
+      if (!postedMap[currentIndex]) {
+        postedMap[currentIndex] = true;
+        addHistory(`Đăng Sản phẩm #${currentIndex}`);
+      }
+    } else { alert('❌ Lỗi copy!'); }
+  });
+
+  // Copy Caption
+  document.getElementById('btnCopyCaption').addEventListener('click', async (e) => {
+    if (!currentIndex) { alert('Bốc SP trước đã!'); return; }
+    const p = PRODUCTS.find(x => x.id === currentIndex);
+    if (!p?.caption) { alert('Không có caption!'); return; }
+    
+    const ok = await copyToClipboard(p.caption);
+    if (ok) {
+        flashButton(e.target, '✔️ Đã copy Caption');
+        addHistory(`Copy Caption SP #${currentIndex}`);
+    }
+  });
+
+  // Modal Controls
+  window.closeModal = function(id) { document.getElementById(id).style.display = 'none'; }
+  
+  document.getElementById('btnShowHistory').addEventListener('click', () => {
+    renderHistory();
+    document.getElementById('modalHistory').style.display = 'flex';
+  });
+
+  document.getElementById('btnShowImport').addEventListener('click', () => {
+    document.getElementById('importTextarea').value = '';
+    document.getElementById('modalImport').style.display = 'flex';
+  });
+
+  // Xóa lịch sử
+  document.getElementById('btnClearHistory').addEventListener('click', () => {
+    if (confirm('Xóa sạch lịch sử và đặt lại trạng thái Đã Đăng về 0?')) {
+      postedMap = {};
+      historyLog = [];
+      saveState();
+      renderHistory();
+      currentIndex = null;
+      currentIdEl.textContent = 'Chưa bốc sản phẩm';
+      displayLink.textContent = 'Nhấn Random để bắt đầu...';
+      displayCaption.value = '';
+      closeModal('modalHistory');
+    }
+  });
+
+// Lưu Nhập SP
+  document.getElementById('btnSaveImport').addEventListener('click', () => {
+    const txt = document.getElementById('importTextarea').value || '';
+    const lines = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let count = 0;
+    
+    lines.forEach(l => {
+      const m = l.match(/(\d+)/);
+      if (m) {
+        const id = Number(m[1]);
+        if (id >= 1 && id <= PRODUCTS.length && !postedMap[id]) {
+          postedMap[id] = true;
+          count++;
+        }
+      }
+    });
+
+    if (count > 0) {
+      saveState();
+      addHistory(`Nhập thủ công ${count} SP đã đăng`);
+      updateSummary();
+      alert(`✅ Đã lưu cứng ${count} sản phẩm thành "Đã đăng". Random sẽ né mấy con này ra!`);
+    } else {
+      alert('⚠️ Không tìm thấy ID hợp lệ hoặc các SP này đã được đánh dấu rồi.');
+    }
+    
+    closeModal('modalImport');
+  });
+
+  // Khởi tạo
+  updateSummary();
+
+</script>
+</body>
+</html>
